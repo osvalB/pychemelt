@@ -291,13 +291,12 @@ class ThermalOligomer(Sample):
         self.third_param_Ns_per_signal = []
         self.third_param_Us_per_signal = []
 
-        oligomer_concentrations = np.repeat(self.oligomer_concentrations,
-                                            np.array(self.signal_lst_multiple).shape[-1])
-        oligomer_concentrations = np.split(oligomer_concentrations, len(self.oligomer_concentrations))
-
-        for i in range(len(self.signal_lst_multiple)):
-
-            self.adjusted_signal_lst_multiple = list(np.array(self.signal_lst_multiple[i])/ np.array(oligomer_concentrations))
+        for i, traces in enumerate(self.signal_lst_multiple):
+            # Each trace can retain a different number of points after NaN filtering.
+            self.adjusted_signal_lst_multiple = [
+                np.asarray(trace) / concentration
+                for trace, concentration in zip(traces, self.oligomer_concentrations, strict=True)
+            ]
 
             p1Ns, p1Us, p2Ns, p2Us, p3Ns, p3Us = estimate_signal_baseline_params(
                 self.adjusted_signal_lst_multiple,
