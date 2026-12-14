@@ -2015,92 +2015,55 @@ class ThermalOligomer(Sample):
 
     def signal_to_df(self, signal_type='raw', scaled=False):
         """
-        Create a dataframe with three columns: Temperature, Signal, and oligomer.
-        Optimized for speed by avoiding per-curve DataFrame creation.
+        Export all selected signals in channel, condition and temperature order.
 
         Parameters
         ----------
         signal_type : {'raw', 'fitted', 'derivative'}, optional
-            Which signal to include in the dataframe. 'raw' uses experimental data, 'fitted' uses model predictions,
-            'derivative' uses the estimated derivative signal.
+            Export measured values, model predictions or estimated derivatives.
         scaled : bool, optional
-            If True and signal_type == 'fitted' or 'raw', use the scaled versions if available.
+            Use scaled data for raw or fitted signals.
 
         Returns
         -------
         pd.DataFrame
-            A DataFrame with columns: ['Temperature', 'Signal', 'Oligomer', 'ID'].
+            Columns are Temperature, Signal, Oligomer and ID. Multi-channel
+            exports also include Label, the selected signal name. ID identifies
+            the same condition across channels, including replicate concentrations.
         """
-
-        # Flatten all arrays and repeat oligomer values accordingly
-
-        if signal_type == 'derivative':
-
-            deriv_lst = self.deriv_lst_multiple[0]
-            temp_lst = self.temp_deriv_lst_multiple[0]
-
-            signal_all = np.concatenate(deriv_lst)
-            temp_all = np.concatenate(temp_lst)
-
-        else:
-
-            # temperature is shared for the experimental and fitted signals
-            temp_lst = self.temp_lst_multiple[0]
-
-            if self.max_points is not None:
-                temp_lst = [subset_data(x, self.max_points) for x in temp_lst]
-
-            temp_all = np.concatenate(temp_lst)
-
-            # fitted data signal does not need subset!
-            if signal_type == 'fitted':
-
-                if not scaled:
-
-                    predicted_lst = self.predicted_lst_multiple[0]
-
-                else:
-
-                    predicted_lst = self.predicted_lst_multiple_scaled[0]
-
-                signal_all = np.concatenate(predicted_lst)
-                temp_all = np.concatenate(temp_lst)
-
-            # Signal_type set to 'raw'
+        concentrations = np.asarray(self.oligomer_concentrations, dtype=float)
+        frames = []
+        for i, name in enumerate(self.signal_names):
+            if signal_type == 'derivative':
+                temperatures = self.temp_deriv_lst_multiple[i]
+                signals = self.deriv_lst_multiple[i]
             else:
-
-                if not scaled:
-
-                    signal_lst = self.signal_lst_multiple[0]
-
-                else:
-
-                    signal_lst = self.signal_lst_multiple_scaled[0]
-
+                temperatures = self.temp_lst_multiple[i]
                 if self.max_points is not None:
-                    signal_lst = [subset_data(x, self.max_points) for x in signal_lst]
+                    temperatures = [subset_data(t, self.max_points) for t in temperatures]
 
-                signal_all = np.concatenate(signal_lst)
+                if signal_type == 'fitted':
+                    # Model predictions are already on the reduced grid.
+                    signals = (self.predicted_lst_multiple_scaled if scaled
+                               else self.predicted_lst_multiple)[i]
+                else:
+                    signals = (self.signal_lst_multiple_scaled if scaled
+                               else self.signal_lst_multiple)[i]
+                    if self.max_points is not None:
+                        signals = [subset_data(y, self.max_points) for y in signals]
 
-        oligomer_all = np.concatenate([
-            np.full_like(temp_lst[i], self.oligomer_concentrations[i], dtype=np.float64)
-            for i in range(len(temp_lst))
-        ])
+            lengths = [len(t) for t in temperatures]
+            frame = pd.DataFrame({
+                'Temperature': np.concatenate(temperatures),
+                'Signal': np.concatenate(signals),
+                'Oligomer': np.repeat(concentrations, lengths),
+                'ID': np.repeat(np.arange(len(lengths), dtype=np.int32), lengths),
+            })
+            if self.nr_signals > 1:
+                frame['Label'] = name
+            frames.append(frame)
 
-        # Add an ID column, so we can identify the curves, even with the same oligomer concentration
-        id_all = np.concatenate([
-            np.full_like(temp_lst[i], i, dtype=np.int32)
-            for i in range(len(temp_lst))
-        ])
-
-        signal_df = pd.DataFrame({
-            'Temperature': temp_all,
-            'Signal': signal_all,
-            'Oligomer': oligomer_all,
-            'ID': id_all
-        })
-
-        return signal_df
+        return pd.concat(frames, ignore_index=True)
 
     def create_params_df_three_state(self):
         """
