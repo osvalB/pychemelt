@@ -512,3 +512,22 @@ def test_fit_thermal_unfolding_three_state_global_global_global_trimer_trimeric(
 
     np.testing.assert_allclose(trimer_sim_trimeric.params_df.iloc[:10, 1], expected, rtol=0.2)
 
+
+
+@pytest.mark.parametrize("units, label, offset", [("default", "°C", 0), ("international", "K", 273.15)])
+def test_three_state_parameter_table_temperature_units(units, label, offset):
+    sample = aux_create_pychem_sim(def_params, CONCS[:2], "Monomer", "monomeric")
+    sample.set_units(units)
+    sample.fit_thermal_unfolding_three_state_global(t1_init=55 + offset, t2_init=70 + offset)
+
+    for stage in (None, sample.fit_thermal_unfolding_three_state_global_global,
+                  sample.fit_thermal_unfolding_three_state_global_global_global):
+        if stage is not None:
+            stage()
+        rows = sample.params_df.iloc[[0, 2]]
+        assert rows["Parameter"].tolist() == [f"Tm1 ({label})", f"Tm2 ({label})"]
+        np.testing.assert_allclose(rows["Value"], np.array([55., 70.]) + offset, atol=1)
+        assert (rows["Fitting low Bound"] <= rows["Value"]).all()
+        assert (rows["Fitting high Bound"] >= rows["Value"]).all()
+        assert rows["Fitting low Bound"].min() > offset
+        assert rows["Fitting high Bound"].max() < 150 + offset
