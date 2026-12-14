@@ -925,6 +925,7 @@ class ThermalOligomer(Sample):
             kwargs['list_of_temperatures'] = self.temp_lst_expanded_subset
             kwargs['list_of_signals'] = self.signal_lst_expanded_subset
             observed = np.concatenate(self.signal_lst_expanded_subset)
+            measured = np.isfinite(observed)
             best_rss = np.inf
             best_params = None
             for t1, t2 in combinations:
@@ -936,7 +937,12 @@ class ThermalOligomer(Sample):
                     kwargs['t1'], kwargs['t2'] = t1, t2
 
                 fit_params, _, pred, _, _ = fit_fx(**kwargs, max_nfev=6000)
-                rss = np.nansum((np.concatenate(pred) - observed) ** 2)
+                # Ignore missing observations, but never let missing predictions
+                # reduce the score for a candidate on the measured points.
+                residual = np.concatenate(pred)[measured] - observed[measured]
+                if not residual.size or not np.isfinite(residual).all():
+                    continue
+                rss = np.sum(residual ** 2)
                 if rss < best_rss:
                     best_rss = rss
                     best_params = fit_params[:4]

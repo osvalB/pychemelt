@@ -284,6 +284,40 @@ def test_three_state_impossible_temperature_limits():
         sample.fit_thermal_unfolding_three_state_global(tm_limits=[[68, 72], [49, 53]])
 
 
+@pytest.mark.parametrize(
+    "options, message",
+    [
+        ({"tm_limits": [[55, 55], [68, 72]]}, "tm_limits lower bound"),
+        ({"dh_limits": [[100, 200], [220, 180]]}, "dh_limits lower bound"),
+        ({"t1_init": 110}, "No starting temperatures"),
+    ],
+)
+def test_invalid_three_state_starting_ranges(options, message):
+    sample = aux_create_pychem_sim(def_params, CONCS[:2], "Monomer", "monomeric")
+    with pytest.raises(ValueError, match=message):
+        sample.fit_thermal_unfolding_three_state_global(**options)
+
+
+def test_overlapping_three_state_limits_reject_invalid_predictions(monkeypatch):
+    from pychemelt import thermal_oligomer
+
+    sample = aux_create_pychem_sim(def_params, CONCS[:2], "Monomer", "monomeric")
+    starts = []
+
+    def invalid_fit(initial_parameters, list_of_signals, **kwargs):
+        starts.append(initial_parameters[[0, 2]].copy())
+        predictions = [np.full_like(trace, np.nan) for trace in list_of_signals]
+        return initial_parameters, None, predictions, None, None
+
+    monkeypatch.setattr(
+        thermal_oligomer, "fit_oligomer_unfolding_three_states_single_slopes", invalid_fit
+    )
+    # The grid midpoints are reversed, but the outer endpoints are ordered.
+    with pytest.raises(ValueError, match="finite residuals"):
+        sample.fit_thermal_unfolding_three_state_global(tm_limits=[[54, 60], [51, 56]])
+    np.testing.assert_allclose(starts, [[54 + 273.15, 56 + 273.15]])
+
+
 def test_fit_thermal_unfolding_three_state_global_global_monomer_monomeric():
     expected = [Tm_VAL_1, DHm_VAL_1, Tm_VAL_2, DHm_VAL_2]
 
