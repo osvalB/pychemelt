@@ -185,8 +185,13 @@ def plot_unfolding(
 
     fittings_done = pychemelt_sample.global_fit_params is not None
 
-    # If derivative is plotted and not present, get derivative
-    if plot_derivative and not hasattr(pychemelt_sample, "deriv_lst_multiple") or fittings_done and not hasattr(pychemelt_sample, "predicted_deriv_lst_multiple"):
+    # Older saved fits may have predicted derivatives without their grids.
+    if (
+        (plot_derivative and getattr(pychemelt_sample, "deriv_lst_multiple", None) is None)
+        or (fittings_done and getattr(pychemelt_sample, "predicted_deriv_lst_multiple", None) is None)
+        or (plot_derivative and fittings_done
+            and getattr(pychemelt_sample, "predicted_temp_deriv_lst_multiple", None) is None)
+    ):
         pychemelt_sample.estimate_derivative()
 
     # Extract the minimum and maximum denaturation concentration
@@ -249,31 +254,31 @@ def plot_unfolding(
         row = row_col_info[subplot_idx][0]
         col = row_col_info[subplot_idx][1]
 
-        if fittings_done:
-            # Reduced dataset if fittings were done
-            xs     = pychemelt_sample.temp_lst_expanded[i*nr_den:(i+1)*nr_den]
-            if plot_derivative:
+        if plot_derivative:
+            # Interpolation can change both the spacing and the number of points.
+            xs = pychemelt_sample.temp_deriv_lst_multiple[i]
+            ys = pychemelt_sample.deriv_lst_multiple[i]
+            if fittings_done:
+                if pychemelt_sample.max_points is not None:
+                    xs = [subset_data(t, pychemelt_sample.max_points) for t in xs]
+                    ys = [subset_data(y, pychemelt_sample.max_points) for y in ys]
+                xs_fit = pychemelt_sample.predicted_temp_deriv_lst_multiple[i]
                 ys_fit = pychemelt_sample.predicted_deriv_lst_multiple[i]
-                ys = pychemelt_sample.deriv_lst_expanded[i * nr_den:(i + 1) * nr_den]
+        elif fittings_done:
+            # Raw measurements and model predictions share the fitting grid.
+            xs = pychemelt_sample.temp_lst_expanded[i * nr_den:(i + 1) * nr_den]
+            xs_fit = xs
+            if use_scaled_data:
+                ys_fit = pychemelt_sample.predicted_lst_multiple_scaled[i]
+                ys = pychemelt_sample.signal_lst_multiple_scaled[i]
+                if pychemelt_sample.max_points is not None:
+                    ys = [subset_data(y, pychemelt_sample.max_points) for y in ys]
             else:
-                if use_scaled_data:
-                    ys_fit = pychemelt_sample.predicted_lst_multiple_scaled[i]
-                    ys = pychemelt_sample.signal_lst_multiple_scaled[i]
-
-                    if pychemelt_sample.max_points is not None:
-                        ys = [subset_data(x, pychemelt_sample.max_points) for x in ys]
-
-                else:
-                    ys_fit = pychemelt_sample.predicted_lst_multiple[i]
-                    ys = pychemelt_sample.signal_lst_expanded[i*nr_den:(i+1)*nr_den]
-
+                ys_fit = pychemelt_sample.predicted_lst_multiple[i]
+                ys = pychemelt_sample.signal_lst_expanded[i * nr_den:(i + 1) * nr_den]
         else:
-            # Full dataset if no fittings were done
             xs = pychemelt_sample.temp_lst_multiple[i]
-            if plot_derivative:
-                ys = pychemelt_sample.deriv_lst_multiple[i]
-            else:
-                ys = pychemelt_sample.signal_lst_multiple[i]
+            ys = pychemelt_sample.signal_lst_multiple[i]
 
         for j,conc in enumerate(concs):
 
@@ -299,7 +304,7 @@ def plot_unfolding(
 
                 fig.add_trace(
                     go.Scatter(
-                        x=x, y=ys_fit_j, mode='lines',
+                        x=xs_fit[j], y=ys_fit_j, mode='lines',
                         line=dict(color='black', width=plot_config.line_width),
                         showlegend=False,
                         hoverinfo='skip',

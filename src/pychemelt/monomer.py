@@ -2015,6 +2015,8 @@ elements separated by semicolons.'}
             'predicted_lst_multiple',
             'deriv_lst_multiple',
             'temp_deriv_lst_multiple',
+            'predicted_deriv_lst_multiple',
+            'predicted_temp_deriv_lst_multiple',
             'signal_lst_multiple_scaled',
             'predicted_lst_multiple_scaled'
         ]
