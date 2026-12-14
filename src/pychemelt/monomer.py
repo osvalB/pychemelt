@@ -118,8 +118,8 @@ class Monomer(Sample):
         boolean_lst = transform_to_list(boolean_lst)
 
         if boolean_lst is None:
-            self.signal_lst_multiple = self.signal_lst_pre_multiple
-            self.temp_lst_multiple = self.temp_lst_pre_multiple
+            self.signal_lst_multiple = self.signal_lst_pre_multiple.copy()
+            self.temp_lst_multiple = self.temp_lst_pre_multiple.copy()
             self.denaturant_concentrations = self.denaturant_concentrations_pre
         else:
 
@@ -157,6 +157,10 @@ class Monomer(Sample):
         for i in range(self.nr_signals):
 
             self.temp_lst_multiple[i] = [self.center_temp_fx(x) for x in self.temp_lst_multiple[i]]
+
+        # Keep the full selected traces for subsequent temperature changes.
+        self._selected_signals = self.signal_lst_multiple
+        self._selected_temperatures = self.temp_lst_multiple
 
         return None
 
@@ -2003,6 +2007,8 @@ elements separated by semicolons.'}
 
         # List of lists of numpy arrays
         np_arrays_level_3 = [
+            '_selected_signals',
+            '_selected_temperatures',
             'signal_lst_pre_multiple',  
             'signal_lst_multiple',
             'temp_lst_multiple',
