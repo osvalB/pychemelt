@@ -1433,6 +1433,8 @@ class ThermalOligomer(Sample):
         self.high_bounds = high_bounds
         self.global_fit_params = global_fit_params
         self.rel_errors = rel_errors
+        self.result = result
+        self.minimizer = minimizer
 
         self.predicted_lst_multiple = re_arrange_predictions(
             predicted, self.nr_signals, self.nr_olig)
@@ -1696,7 +1698,7 @@ class ThermalOligomer(Sample):
                     kwargs['high_bounds'] = high_bounds
                     kwargs['scale_factor_exclude_ids'] = scale_factor_exclude_ids
 
-                    global_fit_params, cov, predicted, _, _ = fit_fx(**kwargs)
+                    global_fit_params, cov, predicted, result, minimizer = fit_fx(**kwargs)
 
         rel_errors = relative_errors(global_fit_params, cov)
 
@@ -1706,6 +1708,8 @@ class ThermalOligomer(Sample):
         self.high_bounds = high_bounds
         self.global_fit_params = global_fit_params
         self.rel_errors = rel_errors
+        self.result = result
+        self.minimizer = minimizer
 
         self.predicted_lst_multiple = re_arrange_predictions(
             predicted, self.nr_signals, self.nr_olig)
@@ -2004,6 +2008,8 @@ class ThermalOligomer(Sample):
         self.high_bounds = high_bounds
         self.global_fit_params = global_fit_params
         self.rel_errors = rel_errors
+        self.result = result
+        self.minimizer = minimizer
 
         self.predicted_lst_multiple = re_arrange_predictions(
             predicted, self.nr_signals, self.nr_olig)

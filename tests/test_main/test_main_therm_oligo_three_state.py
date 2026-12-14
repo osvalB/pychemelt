@@ -188,6 +188,26 @@ def test_fit_thermal_unfolding_three_state_global_global_global_scaling():
     assert pychem_sim_scaling.params_df is not None
 
 
+@pytest.mark.parametrize("scale", [False, True])
+def test_three_state_optimizer_tracks_each_fit(scale):
+    sample = aux_create_pychem_sim(def_params, CONCS[:2], "Monomer", "monomeric")
+    sample.fit_thermal_unfolding_three_state_global(t1_init=55, t2_init=70)
+    previous = sample.result
+
+    for fit, kwargs in (
+        (sample.fit_thermal_unfolding_three_state_global_global, {}),
+        (sample.fit_thermal_unfolding_three_state_global_global_global, {"model_scale_factor": scale}),
+    ):
+        fit(**kwargs)
+        assert sample.result is not previous
+        assert sample.minimizer.result is sample.result
+        assert len(sample.result.params) == len(sample.params_df)
+        predicted = np.concatenate(sample.predicted_lst_multiple[0])
+        observed = np.concatenate(sample.signal_lst_expanded)
+        np.testing.assert_allclose(sample.result.residual, predicted - observed, atol=1e-12)
+        previous = sample.result
+
+
 # Test not scaling for one concentration
 
 
