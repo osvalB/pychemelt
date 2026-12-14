@@ -384,7 +384,7 @@ class Sample:
         -----
         Creates/updates attributes:
         - temp_deriv_lst_multiple, deriv_lst_multiple, deriv_lst_expanded : lists storing estimated derivatives and corresponding temps
-        - predicted_deriv_lst_multiple : list storing estimated derivatives of predicted values
+        - predicted_deriv_lst_multiple, predicted_temp_deriv_lst_multiple : derivatives of predictions and their temperature grids
         """
 
         self.temp_deriv_lst_multiple = []
@@ -427,14 +427,16 @@ class Sample:
 
         if self.predicted_lst_multiple is not None:
             self.predicted_deriv_lst_multiple = []
+            self.predicted_temp_deriv_lst_multiple = []
 
-            for i in range(len(self.predicted_lst_multiple)):
+            for i, predictions in enumerate(self.predicted_lst_multiple):
 
                 temp_deriv_lst = []
                 predicted_deriv_lst = []
 
-                for p, t in zip(self.predicted_lst_multiple[i],
-                                np.split(np.array(self.temp_lst_expanded), len(self.predicted_lst_multiple))[i]):
+                # The fit can use a subset of each trace, with different lengths.
+                temperatures = self.temp_lst_expanded[i * self.nr_den:(i + 1) * self.nr_den]
+                for p, t in zip(predictions, temperatures, strict=True):
 
                     check = is_evenly_spaced(t)
 
@@ -455,6 +457,7 @@ class Sample:
                     predicted_deriv_lst.append(derivative)
 
                 self.predicted_deriv_lst_multiple.append(predicted_deriv_lst)
+                self.predicted_temp_deriv_lst_multiple.append(temp_deriv_lst)
 
         return None
 
