@@ -1441,6 +1441,9 @@ class Monomer(Sample):
             kwargs['list_of_temperatures']      = loo_temperature_list
             kwargs['list_of_signals']           = loo_signal_list
             kwargs['denaturant_concentrations'] = loo_denaturant_concentrations
+            # Both shared-slope models need one signal ID per retained curve.
+            if 'signal_ids' in kwargs:
+                kwargs['signal_ids'] = np.delete(kwargs['signal_ids'], i_to_exclude)
             
             # Now we need to adjust the initial parameters, low bounds and high bounds to exclude the parameters corresponding to the left-out dataset(s)
 
@@ -1470,12 +1473,6 @@ class Monomer(Sample):
             kwargs['low_bounds'] = low_bounds_loo
             kwargs['high_bounds'] = high_bounds_loo
 
-            # Edit the signal IDs for global-global and global-global-global fits, if they are done, to exclude the left-out dataset(s)
-            if self.global_global_global_fit_done:
-
-                loo_signal_ids = np.delete(self.signal_ids, i_to_exclude)
-                kwargs['signal_ids'] = loo_signal_ids
-            
             # Check if we have a global global global fit with scale factor, and in that case we need to adjust the scale_factor_exclude_ids 
             if self.model_scale_factor and model == 'global_global_global':
                 

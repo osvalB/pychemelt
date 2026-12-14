@@ -138,3 +138,34 @@ def test_leave_one_out():
             # Find if intervals overalap, based on expected and tolerance
             tol = TOLERANCES[i]
             assert intervals_overlap(lower_bound, upper_bound, value - tol, value + tol), f"Parameter {pychem_sim.loo_df.iloc[i,0]}: {value} not in [{lower_bound}, {upper_bound}] for LOO CV"
+
+
+@pytest.mark.parametrize("shared_intercepts", [False, True], ids=["global_global", "global_global_global"])
+def test_leave_one_out_with_opposite_signal_slopes(shared_intercepts):
+    """Each retained curve must use its own signal's slopes in every fold."""
+    sample = Sample()
+    concentrations = np.arange(0, 3, 0.5)
+    temperatures = np.linspace(20, 85, 131)
+    curves = [
+        signal_two_state_tc_unfolding(temperatures + 273.15, d, **def_params_signal_A)
+        for d in concentrations
+    ]
+    # Mirroring the signal keeps the thermodynamics but reverses both slopes.
+    sample.signal_dic = {"A": curves, "B": [5 - curve for curve in curves]}
+    sample.temp_dic = {name: [temperatures] * len(curves) for name in sample.signal_dic}
+    sample.set_denaturant_concentrations(concentrations)
+    sample.set_signal(["A", "B"])
+    sample.select_conditions(normalise_to_global_max=False)
+    sample.estimate_baseline_parameters("linear", "linear")
+    sample.n_residues = 130
+    sample.guess_Cp()
+    sample.fit_thermal_unfolding_global(cp_value=Cp0)
+    sample.fit_thermal_unfolding_global_global()
+    if shared_intercepts:
+        sample.fit_thermal_unfolding_global_global_global()
+
+    sample.leave_one_out_cross_validation()
+
+    assert (sample.loo_df["N fits"] == len(concentrations)).all()
+    np.testing.assert_allclose(sample.loo_df["Leave_one_out_mean"], [Tm, DHm, m0], rtol=1e-5)
+    np.testing.assert_allclose(sample.loo_df["Leave_one_out_std"], 0, atol=1e-4)
