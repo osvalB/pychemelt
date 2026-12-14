@@ -731,7 +731,7 @@ def subset_data(data,max_points):
     data : np.ndarray
         Input data array to be subsetted.
     max_points : int
-        The maximum number of points allowed in the resulting array.
+        Positive point limit. A limit of one keeps only the first available point.
 
     Returns
     -------
@@ -739,12 +739,12 @@ def subset_data(data,max_points):
         Subsetted data array containing every $2^n$-th point of the original.
     """
 
-    # Remove one every two points until the number of points is less than max_points
-    do_remove = len(data) >= max_points
+    if max_points < 1:
+        raise ValueError("max_points must be positive")
 
-    while do_remove:
+    # Preserve the existing stride at the threshold. A singleton cannot shrink.
+    while len(data) > 1 and len(data) >= max_points:
         data = data[::2]
-        do_remove = len(data) >= max_points
 
     return data
 
