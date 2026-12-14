@@ -1,7 +1,4 @@
-"""
-Tests to ensure that the main functionalities of the pychemelt Sample class work as expected.
-The order of the tests is important, as some functions depend on the previous ones.
-"""
+"""Regression tests for monomer fits with transitions outside the scan."""
 import numpy as np
 
 from pychemelt import Monomer as Sample
@@ -81,42 +78,45 @@ def aux_create_pychem_sim(params,concs,signal_error=0.0005):
     return pychem_sim
 
 
+@pytest.mark.parametrize(
+    "perturbation, pre_fit", [(0.0, True), (1e-8, True), (1e-8, False)]
+)
+def test_hyperstable_fit(perturbation, pre_fit):
+    sample = aux_create_pychem_sim(def_params, def_concs)
+    sample.pre_fit = pre_fit
+    # A change much smaller than the simulated noise used to move the final
+    # fitted Tm from 145 °C to 57 °C on the same machine.
+    sample.signal_lst_multiple[0][0][0] += perturbation
+    sample.estimate_derivative()
+    sample.guess_Tm()
+    sample.n_residues = 130
+    sample.guess_initial_parameters("linear", "linear", 16, 16)
 
-# --------- #  Create global pychem_sim object for the rest of tests  # --------- #
-sample = aux_create_pychem_sim(def_params,def_concs)
-sample.estimate_derivative()
-sample.guess_Tm()
-sample.n_residues = 130
-
-def test_global_global_fit():
-
-    sample.estimate_baseline_parameters(
-        native_baseline_type='linear',
-        unfolded_baseline_type='linear',
-        window_range_native=16,
-        window_range_unfolded=16
-    )
-
-    sample.fit_thermal_unfolding_local()
-    sample.guess_Cp()
-    sample.guess_initial_parameters(
-        native_baseline_type='linear',
-        unfolded_baseline_type='linear',
-        window_range_native=16,
-        window_range_unfolded=16
-    )
     sample.fit_thermal_unfolding_global()
     sample.fit_thermal_unfolding_global_global()
-    
     expected = [Tm_VAL, DHm_VAL, Cp0_VAL, M_VAL]
-    actual   = sample.params_df.iloc[:4,1]
-
-    np.testing.assert_allclose(actual,expected,rtol=0.3)
-
-def test_global_global_global_fit():
+    np.testing.assert_allclose(sample.params_df.iloc[:4, 1], expected, rtol=0.3)
 
     sample.fit_thermal_unfolding_global_global_global()
-    expected = [Tm_VAL, DHm_VAL, Cp0_VAL, M_VAL]
-    actual   = sample.params_df.iloc[:4,1]
+    np.testing.assert_allclose(sample.params_df.iloc[:4, 1], expected, rtol=0.01)
+    # With scale factors fitted, residuals should be close to the noise level.
+    assert np.sqrt(np.mean(sample.result.residual ** 2)) < 0.001
 
-    np.testing.assert_allclose(actual,expected,rtol=0.3)
+
+def test_initial_guess_respects_kelvin_and_explicit_limits():
+    sample = Sample()
+    sample.set_units("international")
+    sample.Tms = [323.15]
+    sample.dHs = [400.]
+    sample.Cp0 = 3.
+    sample.t_melting_init_multiple = [[363.15, 323.15]]
+
+    sample.set_thermodynamic_params_guess(first_guess=True)
+    assert sample.p0_thermodynamics[0] == pytest.approx(363.15)
+    assert sample.low_bounds_thermodynamics[0] == pytest.approx(311.15)
+    assert sample.high_bounds_thermodynamics[0] == pytest.approx(433.15)
+
+    sample.set_thermodynamic_params_guess(first_guess=True, tm_limits=[310., 340.])
+    assert sample.p0_thermodynamics[0] == pytest.approx(323.15)
+    assert sample.low_bounds_thermodynamics[0] == 310.
+    assert sample.high_bounds_thermodynamics[0] == 340.
