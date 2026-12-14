@@ -386,6 +386,8 @@ class Monomer(Sample):
             List of two values, the lower and upper bounds for the Tm value. If None, bounds set automatically
         cp_value : float, optional
             If provided, the Cp value is fixed to this value, the bounds are ignored
+        first_guess : bool, optional
+            Use the wider initial Tm interval for the preliminary global fit.
         user_thermodynamic_params_guess : list, optional
             List of four values, the user-defined guess for the thermodynamic parameters (Tm, dH, Cp, m-value)
             If None, the guess is calculated automatically
@@ -439,7 +441,19 @@ class Monomer(Sample):
             tm_lower = p0[0] - 12
 
             if first_guess:
-                tm_upper = self.user_max_temp + 60
+                tm_upper = self.center_temp_fx(self.user_max_temp) + 60
+
+                # Local fits can discard curves whose transitions lie beyond the
+                # scan. Keep their derivative estimates available for the first
+                # global start without raising the lower bound on Tm.
+                derivative_tms = self.t_melting_init_multiple
+                if (
+                    user_thermodynamic_params_guess is None
+                    and self.thermodynamic_params_guess is None
+                    and derivative_tms is not None
+                    and len(self.Tms) < np.size(derivative_tms)
+                ):
+                    p0[0] = max(p0[0], np.nanmax(derivative_tms))
             else:
                 tm_upper = p0[0] + 30
 
@@ -549,7 +563,9 @@ class Monomer(Sample):
             If True, predict the baselines after fitting and store them in the object. Default is True.
         set_init_params : bool, optional
             If True, an initial guess for the thermodynamic parameters will be calculated
-            If False, self.p0_thermodynamics should be set before calling this method. 
+            If False, self.p0_thermodynamics should be set before calling this method.
+        first_guess : bool, optional
+            Estimate starting parameters without expanding bounds on repeated fits.
         Notes
         -----
         This is a heavy routine that creates/updates many fitting-related attributes, including:
@@ -725,6 +741,9 @@ class Monomer(Sample):
             fit_fx,
             result=result,
             minimizer=minimizer,
+            # Repeated expansion during initialization can put the next fit's
+            # entire Tm interval beyond the transition. Expand on the main fit.
+            n=0 if first_guess else 3,
             gas_cst=self.gas_cst
         )
 
