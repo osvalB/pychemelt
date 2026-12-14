@@ -20,7 +20,6 @@ from .utils.signals import (
 
 from .utils.math import (
     temperature_to_kelvin,
-    temperature_to_celsius,
     relative_errors,
     constant_baseline_only_temp,
     linear_baseline_only_temp,
@@ -726,9 +725,9 @@ class ThermalOligomer(Sample):
             p0 = [0, 200* self.gas_cst / R_gas, 0, 200* self.gas_cst / R_gas, 0]
 
         params_names = [
-            'Tm1 (°{})'.format(self.temp_units_str),
+            'Tm1 ({})'.format(self.temp_units_str),
             'ΔH1 ({}/mol)'.format(self.energy_units_str),
-            'Tm2 (°{})'.format(self.temp_units_str),
+            'Tm2 ({})'.format(self.temp_units_str),
             'ΔH2 ({}/mol)'.format(self.energy_units_str),
             'ΔCp1 ({}/mol/{})'.format(self.energy_units_str, self.temp_units_str)]
 
@@ -2131,14 +2130,14 @@ class ThermalOligomer(Sample):
         Create a dataframe of the parameters
         """
 
-        # convert the first param to Celsius
-        self.global_fit_params[0] = temperature_to_celsius(self.global_fit_params[0])
-        self.low_bounds[0] = temperature_to_celsius(self.low_bounds[0])
-        self.high_bounds[0] = temperature_to_celsius(self.high_bounds[0])
-
-        self.global_fit_params[2] = temperature_to_celsius(self.global_fit_params[2])
-        self.low_bounds[2] = temperature_to_celsius(self.low_bounds[2])
-        self.high_bounds[2] = temperature_to_celsius(self.high_bounds[2])
+        # Keep both transition temperatures and their bounds in the selected
+        # units without modifying any arrays shared with the optimizer.
+        self.global_fit_params = self.global_fit_params.copy()
+        self.low_bounds = self.low_bounds.copy()
+        self.high_bounds = self.high_bounds.copy()
+        for values in (self.global_fit_params, self.low_bounds, self.high_bounds):
+            for index in (0, 2):
+                values[index] = self.center_temp_fx(values[index])
 
         # Create a dataframe of the parameters
         self.params_df = pd.DataFrame({
