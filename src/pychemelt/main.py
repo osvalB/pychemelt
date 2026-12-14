@@ -584,6 +584,11 @@ class Sample:
         self.third_param_Ns_per_signal = []
         self.third_param_Us_per_signal = []
 
+        self.result = None
+        self.minimizer = None
+        self.fit_report = None
+        self.ci_df = None
+        self.loo_df = None
         self.params_df = None
         self.dg_df = None
 
