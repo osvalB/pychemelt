@@ -345,8 +345,9 @@ class Monomer(Sample):
         Create a dataframe of the dg values versus temperature
         """
 
-        # Create a dataframe of the parameters
-        Tm, DHm, Cp0 = self.global_fit_params[:3]
+        Tm, DHm = self.global_fit_params[:2]
+        # With fixed ΔCp the third fitted parameter is the m-value.
+        Cp0 = self.cp_value if self.fixed_cp else self.global_fit_params[2]
 
         T_c = np.arange(0, 150, 0.5)
         T = temperature_to_kelvin(T_c)
