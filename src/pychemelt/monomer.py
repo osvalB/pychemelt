@@ -46,7 +46,6 @@ from .utils.fitting import (
     fit_tc_unfolding_shared_slopes_many_signals,
     fit_tc_unfolding_many_signals,
     evaluate_fitting_and_refit,
-    baseline_fx_name_to_req_params,
     compute_asymmetric_confidence_intervals
 )
 
@@ -1164,6 +1163,9 @@ class Monomer(Sample):
 
         # If required, include a scale factor for each denaturant concentration
         if model_scale_factor:
+            # The thermodynamic and baseline parameters are already in p0.
+            # Keep this offset fixed as unit scale factors are removed.
+            idx_start = len(p0)
             # The last denaturant concentration is fixed to 1, the rest are fitted
             scale_factors = [1 for _ in range(self.nr_den - 1)]
             scale_factors_low = [0.5882 for _ in range(self.nr_den - 1)]
@@ -1221,22 +1223,6 @@ class Monomer(Sample):
 
         # Remove scale factors that are not significant
         if model_scale_factor:
-
-            # 3 parameters corresponding to Tm, dH, m
-            # plus Cp if fitted
-            # plus m1 if fitted
-            idx_start = 3 + self.fit_m_dep + (self.cp_value is None)
-
-            native_factor   = 2+np.sum(baseline_fx_name_to_req_params(self.baseline_N_fx))
-            unfolded_factor = 2+np.sum(baseline_fx_name_to_req_params(self.baseline_U_fx))
-
-            # Add index according to the native baseline polynomial order
-            idx_start += native_factor * self.nr_signals
-            # Add index according to the unfolded baseline polynomial order
-            idx_start += unfolded_factor * self.nr_signals
-
-            # Take m1 into account, if fitting it
-            idx_start += self.fit_m_dep
 
             for _ in range(5):
 
