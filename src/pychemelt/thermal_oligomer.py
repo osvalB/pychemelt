@@ -334,20 +334,40 @@ class ThermalOligomer(Sample):
 
         return None
 
-    def create_dg_df(self):
+    def _dg_transitions(self):
+        """Return (Tm, ΔH, ΔCp) for each step per mole of native protein."""
+        if map_three_state_model_to_signal_fx(self.model) is not None:
+            tm1, dh1, tm2, dh2 = self.global_fit_params[:4]
+            cp1 = cp_total = 0.0
+            if self.cp_value is not None:
+                cp1 = self.global_fit_params[4]
+                cp_total = self.cp_value
 
-        """
-        Create a dataframe of the dg values versus temperature
-        """
+            # N_n -> n I -> n U has n copies of the second step. For an
+            # intact intermediate there is only one. CpTh already covers
+            # all copies, so only the per-intermediate enthalpy needs scaling.
+            count = 1
+            if self.model.endswith("_monomeric_intermediate"):
+                count = oligomer_number(self.model)
+            return ((tm1, dh1, cp1), (tm2, count * dh2, cp_total - cp1))
 
         # Create a dataframe of the parameters
         Tm, DHm, Cp0 = self.global_fit_params[:3]
 
+        return ((Tm, DHm, Cp0),)
+
+    def create_dg_df(self):
+        """Store the overall standard unfolding free energy versus temperature.
+
+        For three-state fits, the DG column reports the sum of both reaction
+        steps per mole of native protein. Without CpTh, both ΔCp values are zero.
+        """
         T_c = np.arange(0, 150, 0.5)
         T = temperature_to_kelvin(T_c)
-        Tm = temperature_to_kelvin(Tm)
-
-        DG = DHm * (1 - T / Tm) + Cp0 * (T - Tm - T * np.log(T / Tm))
+        DG = np.zeros_like(T)
+        for Tm, DHm, Cp in self._dg_transitions():
+            Tm = temperature_to_kelvin(Tm)
+            DG += DHm * (1 - T / Tm) + Cp * (T - Tm - T * np.log(T / Tm))
 
         dg_df = pd.DataFrame({
             'DG ({}/mol)'.format(self.energy_units_str): DG,
