@@ -25,6 +25,7 @@ from .utils.files  import (
     load_mx3005p_txt,
     load_supr_dsf,
     load_csv_file,
+    csv_concentrations,
     load_aunty_xlsx,
     read_jasco_thermal_ramp,
     read_jasco_thermal_ramp_format_2,
@@ -205,6 +206,12 @@ class Sample:
                 # We can't combine files with different signals
                 return False
 
+        # Parse before appending any traces so an invalid label cannot leave a partial import.
+        if file_type == "csv":
+            concentrations = csv_concentrations(conditions)
+        else:
+            concentrations = clean_conditions_labels(conditions)
+
         for si in signals_i:
             if si not in self.signals:
                 self.signals.append(si)
@@ -241,10 +248,7 @@ class Sample:
         # Keep original labels
         self.labels += conditions
 
-        # Remove all non-numeric characters from the conditions
-        conditions = clean_conditions_labels(conditions)
-
-        self.conditions += conditions
+        self.conditions += concentrations
 
         return True
 
