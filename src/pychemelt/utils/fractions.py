@@ -81,9 +81,11 @@ def fu_two_state_trimer(K,C):
     p = K/27/np.square(C)
     return solve_one_root_depressed_cubic(p,-p)
 
+# Previous closed-form solutions, retained for comparison with the scaled solver.
+"""
 def fu_two_state_tetramer(K,C):
     '''
-    Given the equilibrium constant K, of N4 <-> 4U, 
+    Given the equilibrium constant K, of N4 <-> 4U,
     and the concentration of tetramer equivalent C, return the fraction of folded protein
 
     Parameters
@@ -163,6 +165,48 @@ def fi_three_state_tetramer_monomeric_intermediate(K1,K2,Ct):
     fi = x4_sel * np.nan_to_num(x4, nan=0.0)
 
     return fi
+"""
+
+def _tetramer_fraction(K, C, linear):
+    """Solve 256 C³ x⁴ / K + linear x = 1 for the nonnegative fraction.
+
+    Scale by the smaller of the roots for the two terms in isolation.
+    In the scaled equation a y⁴ + b y = 1, both coefficients are in
+    [0, 1] and one is 1. Newton iteration from the upper bound y = 1
+    then converges without subtracting nearly equal radical terms.
+    """
+    quartic_limit = np.power(K, 0.25) / (4 * np.power(C, 0.75))
+    linear_limit = 1.0 / linear
+    scale = np.minimum(quartic_limit, linear_limit)
+    # The K = 0 limit is x = 0 with a = 1.
+    a = np.divide(scale, quartic_limit, out=np.ones_like(scale), where=quartic_limit > 0) ** 4
+    b = scale * linear
+    y = 1.0
+    for _ in range(6):
+        term = a * y * y * y
+        y = (1 + 3 * term * y) / (4 * term + b)
+    return scale * y
+
+
+def fu_two_state_tetramer(K, C):
+    """Unfolded fraction for N4 ⇔ 4U.
+
+    K is the dissociation equilibrium constant and C is total protein
+    concentration in tetramer equivalents. With [U] = 4 C x and
+    [N4] = C (1 - x), mass action gives 256 C³ x⁴ = K (1 - x).
+    """
+    return _tetramer_fraction(K, C, 1.0)
+
+
+def fi_three_state_tetramer_monomeric_intermediate(K1, K2, Ct):
+    """Intermediate fraction for N4 ⇔ 4I ⇔ 4U.
+
+    K1 and K2 are the equilibrium constants for dissociation and
+    unfolding. At total concentration Ct in tetramer equivalents,
+    the native fraction is 1 - (1 + K2) x for intermediate fraction x.
+    """
+    return _tetramer_fraction(K1, Ct, 1.0 + K2)
+
 
 def fi_three_state_dimer_monomeric_intermediate(K1,K2,C):
     '''

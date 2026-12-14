@@ -200,6 +200,12 @@ def test_fit_thermal_unfolding_three_state_given_CpTh_tetramer_monomeric():
     tetramer_sim.guess_Cp()
 
     tetramer_sim.fit_thermal_unfolding_three_state_global(CpTh=CPTH)
+    # The transition overlaps the native window in this simulation.
+    slopes = [i for i, name in enumerate(tetramer_sim.params_names)
+              if name.startswith("slope_term_native")]
+    assert len(slopes) == len(concs)
+    for i in slopes:
+        assert tetramer_sim.low_bounds[i] < SLOPE_N < tetramer_sim.high_bounds[i]
     tetramer_sim.fit_thermal_unfolding_three_state_global_global()
 
     tetramer_sim.fit_thermal_unfolding_three_state_global_global_global(model_scale_factor=True)

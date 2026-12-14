@@ -805,6 +805,14 @@ class ThermalOligomer(Sample):
 
         low_bounds[5:], high_bounds[5:] = set_param_bounds(p0[5:], params_names[5:])
 
+        # Tetramer dissociation can already dominate the native baseline
+        # window. Its apparent slope need not have the native slope's sign.
+        if self.model.startswith("Tetramer") and self.native_baseline_type == "linear":
+            for i, name in enumerate(params_names):
+                if name.startswith("slope_term_native"):
+                    limit = max(abs(low_bounds[i]), abs(high_bounds[i]))
+                    low_bounds[i], high_bounds[i] = -limit, limit
+
         self.limited_tm = tm_limits is not None
 
         if self.limited_tm:

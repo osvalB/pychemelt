@@ -181,11 +181,30 @@ class TestTetramerFraction:
         # Should be partially unfolded
         assert 0.0 < fu < 1.0
 
+        # Previous check used the wrong exponent for the native fraction.
+        """
         # Verify the equilibrium relationship: K = 256*C³*fu⁴/(1-fu)⁴
         fn = 1 - fu
         if fn > 0:
             K_calc = 256 * C**3 * fu**4 / (fn**4)
             assert K_calc == pytest.approx(K, rel=1e-2)
+        """
+
+        # Only one native tetramer appears in the equilibrium denominator.
+        np.testing.assert_allclose(256 * C**3 * fu**4 / (1 - fu), K, rtol=1e-12, atol=0)
+
+    def test_tetramer_mass_balance_over_wide_range(self):
+        C = 1e-6
+        ratio = np.logspace(-80, 80, 161)
+        K = 256 * C**3 * ratio
+        with np.errstate(invalid="raise", divide="raise", over="raise"):
+            fu = fu_two_state_tetramer(K, C)
+            fi = fi_three_state_tetramer_monomeric_intermediate(K, 1.0, C)
+        for fraction, linear in [(fu, 1.0), (fi, 2.0)]:
+            assert np.all((fraction > 0) & (fraction <= 1 / linear))
+            np.testing.assert_allclose(
+                fraction**4 / ratio + linear * fraction, 1.0, rtol=1e-13
+            )
 
     def test_tetramer_concentration_dependence(self):
         """Test that higher concentration shifts equilibrium toward folded state"""
@@ -232,8 +251,16 @@ class TestThreeStateFractions:
     def test_tetramer_monomeric_intermediate(self):
         """Test fi_three_state_tetramer_monomeric_intermediate (N4 <-> 4I <-> 4U)"""
         Ct = 1e-6
+        # Previous check approximated the small positive fraction as zero.
+        """
         # When K1 is very small,so fi should be small
         assert fi_three_state_tetramer_monomeric_intermediate(1e-50, 1.0, Ct) == pytest.approx(0.0, abs=1e-9)
+        """
+
+        # At tiny positive K1 the intermediate is small but nonzero.
+        fi = fi_three_state_tetramer_monomeric_intermediate(1e-50, 1.0, Ct)
+        assert fi == pytest.approx(2.5e-9, rel=1e-8, abs=0)
+        assert fi_three_state_tetramer_monomeric_intermediate(0.0, 1.0, Ct) == 0
 
         # When K1 is very large and K2 is small, so fi should be large (~1)
         K2 = 0.1
