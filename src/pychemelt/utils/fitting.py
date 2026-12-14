@@ -3112,7 +3112,7 @@ def evaluate_need_to_refit_three_state(
     # Check Tms
 
     # Check Tm1 is valid
-    if global_fit_params[0] < 0:
+    if check_tm and global_fit_params[0] < 0:
         low_bounds[0] = 20
         p0[0] = 30
         high_bounds[0] = 90
@@ -3137,7 +3137,7 @@ def evaluate_need_to_refit_three_state(
         re_fit = True
 
     # Check Tm2 is valid
-    if global_fit_params[2] < 0:
+    if check_tm and global_fit_params[2] < 0:
         low_bounds[2] = 20
         p0[2] = 30
         high_bounds[2] = 380
@@ -3163,7 +3163,7 @@ def evaluate_need_to_refit_three_state(
 
     # Check Tm1 smaller than Tm2
 
-    if global_fit_params[0] > global_fit_params[2]:
+    if check_tm and global_fit_params[0] > global_fit_params[2]:
         mid_point = (global_fit_params[0] + global_fit_params[2]) / 2
 
         p0[0] = mid_point - 10

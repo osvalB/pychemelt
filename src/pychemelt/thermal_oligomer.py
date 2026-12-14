@@ -689,10 +689,10 @@ class ThermalOligomer(Sample):
             initial user given values of the melting temperatures of the three states, t1_init: Native to intermediate, t2_init: intermediate to unfolded
         dh_limits : list of lists, optional
             List of two lists with two values each, the lower and upper bounds for the dH values.
-            If None, bounds set automatically
+            If supplied, these limits apply during grid search and every subsequent fit.
         tm_limits : list of lists, optional
             List of two lists with two values each, the lower and upper bounds for the Tm values.
-            If None, bounds set automatically
+            If supplied, these limits apply during grid search and every subsequent fit.
         CpTh : float, optional
             Given estimate of the Total Cp of the system. If given, the Cp value of the transition from native to intermediate will be fitted as Cp1. If not given,
             the system assumes a total Cp of 0
@@ -809,7 +809,13 @@ class ThermalOligomer(Sample):
 
         if self.limited_tm:
 
-            tm1_lower, tm1_upper, tm2_lower, tm2_upper = np.array(tm_limits).flatten().tolist()
+            tm1_lower, tm1_upper, tm2_lower, tm2_upper = (
+                temperature_to_kelvin(t) for t in np.asarray(tm_limits, dtype=float).ravel()
+            )
+            if tm1_lower >= tm1_upper or tm2_lower >= tm2_upper:
+                raise ValueError("Each tm_limits lower bound must be below its upper bound.")
+            if tm1_lower >= tm2_upper:
+                raise ValueError("tm_limits must allow Tm1 < Tm2.")
 
         else:
 
@@ -825,9 +831,14 @@ class ThermalOligomer(Sample):
         low_bounds[2] = tm2_lower
         high_bounds[2] = tm2_upper
 
-        # Verify that the initial guesses are within the user-defined limits
-        p0[0] = adjust_value_to_interval(p0[0], tm1_lower, tm1_upper, 1)
-        p0[2] = adjust_value_to_interval(p0[2], tm2_lower, tm2_upper, 1)
+        # User guesses are starting values, never replacements for explicit limits.
+        for i, guess in ((0, t1_init), (2, t2_init)):
+            if guess != 0:
+                if self.limited_tm:
+                    p0[i] = np.clip(temperature_to_kelvin(guess), low_bounds[i], high_bounds[i])
+                else:
+                    p0[i] = guess
+                    low_bounds[i], high_bounds[i] = max(guess - 15, 20), guess + 20
 
         self.limited_dh = dh_limits is not None
 
@@ -835,8 +846,10 @@ class ThermalOligomer(Sample):
 
             dh1_lower, dh1_upper, dh2_lower, dh2_upper, = np.array(dh_limits).flatten().tolist()
 
-            p0[1] = adjust_value_to_interval(p0[1], dh1_lower, dh1_upper, 1)
-            p0[3] = adjust_value_to_interval(p0[3], dh2_lower, dh2_upper, 1)
+            if dh1_lower >= dh1_upper or dh2_lower >= dh2_upper:
+                raise ValueError("Each dh_limits lower bound must be below its upper bound.")
+            p0[1] = np.clip(p0[1], dh1_lower, dh1_upper)
+            p0[3] = np.clip(p0[3], dh2_lower, dh2_upper)
 
         else:
             # Set dh1_lower 30 for monomer, 50 for dimer, 70 for trimer and 90 for tetramer, and dh1_upper to 500 for all
@@ -889,12 +902,6 @@ class ThermalOligomer(Sample):
 
         signal_fx = map_three_state_model_to_signal_fx(self.model)
 
-        if t1_init != 0:
-            p0[0], low_bounds[0], high_bounds[0] = t1_init, np.max([t1_init - 15, 20]), t1_init + 20
-
-        if t2_init != 0:
-            p0[2], low_bounds[2], high_bounds[2] = t2_init, np.max([t2_init - 15, 20]), t2_init + 20
-
         kwargs = {
             'oligomer_concentrations': self.oligomer_concentrations_expanded,
             'initial_parameters': p0,
@@ -914,73 +921,70 @@ class ThermalOligomer(Sample):
         if t1_init == 0 or t2_init == 0:
 
             if self.limited_tm:
-                test_T1s = np.arange(np.max([tm1_lower, 20]), tm1_upper, step)
-                test_T2s = np.arange(np.max([tm2_lower, 35]) + step, tm2_upper, step)
+                # Use bin centers so a narrow interval still has an interior seed.
+                def grid(lower, upper):
+                    bins = max(1, int(np.ceil((upper - lower) / step)))
+                    edges = np.linspace(lower, upper, bins + 1)
+                    return (edges[:-1] + edges[1:]) / 2
 
+                test_T1s = grid(tm1_lower, tm1_upper)
+                test_T2s = grid(tm2_lower, tm2_upper)
             else:
                 test_T1s = np.arange(np.max([self.global_min_temp + 10, 20]), self.global_max_temp, step)
                 test_T2s = np.arange(np.max([self.global_min_temp + 20, 20]) + step, self.global_max_temp + step, step)
 
             if t1_init != 0:
-                test_T1s = np.array([t1_init])
+                test_T1s = [p0[0]]
             elif t2_init != 0:
-                test_T2s = np.array([t2_init])
+                test_T2s = [p0[2]]
 
-            combinations = [(t1, t2) for t1 in test_T1s for t2 in test_T2s]
-            combinations = [(t1, t2) for t1, t2 in combinations if t1 < t2]
+            combinations = [
+                (t1, t2) for t1 in test_T1s for t2 in test_T2s
+                if temperature_to_kelvin(t1) < temperature_to_kelvin(t2)
+            ]
+            if not combinations:
+                if not self.limited_tm:
+                    raise ValueError("No starting temperatures satisfy Tm1 < Tm2.")
+                # Overlapping intervals can have unordered midpoints.
+                combinations = [(tm1_lower, tm2_upper)]
 
-            df = pd.DataFrame(combinations, columns=['t1', 't2'])
-
-            # Remove all combinations where t1 is 30 degrees higher than t2
-            df = df[~(df['t1'] - df['t2'] >= 30)]
-
-            df_tm = pd.DataFrame(np.zeros_like(combinations), columns=['t1', 't2'], dtype=float)
-            df_dh = pd.DataFrame(np.zeros_like(combinations), columns=['dh1', 'dh2'], dtype=float)
-
-            rss_all = []
-
-            #Using a subset for fitting
             kwargs['list_of_temperatures'] = self.temp_lst_expanded_subset
             kwargs['list_of_signals'] = self.signal_lst_expanded_subset
+            observed = np.concatenate(self.signal_lst_expanded_subset)
+            measured = np.isfinite(observed)
+            best_rss = np.inf
+            best_params = None
+            for t1, t2 in combinations:
+                if self.limited_tm:
+                    # The fitter's optional t1/t2 arguments generate new bounds.
+                    # Supply only the starting values when limits are explicit.
+                    p0[0], p0[2] = t1, t2
+                else:
+                    kwargs['t1'], kwargs['t2'] = t1, t2
 
-            for index, row in df.iterrows():
+                fit_params, _, pred, _, _ = fit_fx(**kwargs, max_nfev=6000)
+                # Ignore missing observations, but never let missing predictions
+                # reduce the score for a candidate on the measured points.
+                residual = np.concatenate(pred)[measured] - observed[measured]
+                if not residual.size or not np.isfinite(residual).all():
+                    continue
+                rss = np.sum(residual ** 2)
+                if rss < best_rss:
+                    best_rss = rss
+                    best_params = fit_params[:4]
 
-                kwargs['t1'] = row['t1']
-                kwargs['t2'] = row['t2']
+            if best_params is None:
+                raise ValueError("No three-state starting fit returned finite residuals.")
+            p0[:4] = best_params
+            if not self.limited_tm:
+                low_bounds[[0, 2]] = p0[[0, 2]] - 14
+                high_bounds[[0, 2]] = p0[[0, 2]] + 18
+            if not self.limited_dh:
+                low_bounds[[1, 3]] = np.maximum(p0[[1, 3]] - 100, 30)
+                high_bounds[[1, 3]] = p0[[1, 3]] + 150
 
-                fit_params, cov, pred, result, minimizer = fit_oligomer_unfolding_three_states_single_slopes(
-                    **kwargs,
-                    max_nfev=6000) # We need to limit max_nfev for a faster initial grid search
- 
-                #using the fitted parameters as a base for fitting
-                df_tm.iloc[index, 0] = fit_params[0]
-                df_tm.iloc[index, 1] = fit_params[2]
-
-                df_dh.iloc[index, 0] = fit_params[1]
-                df_dh.iloc[index, 1] = fit_params[3]
-
-                rss = np.nansum((np.array(pred) - np.array(self.signal_lst_expanded_subset)) ** 2)
-                rss_all.append(rss)
-
-            idx = np.argmin(rss_all)
-
-            t1_init, t2_init = df_tm['t1'][idx], df_tm['t2'][idx]
-            p0[0], p0[2] = t1_init, t2_init
-
-            dh1_init, dh2_init = df_dh['dh1'][idx], df_dh['dh2'][idx]
-            p0[1], p0[3] = dh1_init, dh2_init
-
-            low_bounds[0], low_bounds[2] = t1_init - 14, t2_init - 14
-            high_bounds[0], high_bounds[2] = t1_init + 18, t2_init + 18
-
-            low_bounds[1], low_bounds[3] = np.max([dh1_init - 100, 30]), np.max([dh2_init - 100, 30])
-            high_bounds[1], high_bounds[3] = dh1_init + 150, dh2_init + 150
-
-            kwargs['initial_parameters'] = p0
-            kwargs['low_bounds'] = low_bounds
-            kwargs['high_bounds'] = high_bounds
-            kwargs['t1'] = None
-            kwargs['t2'] = None
+            kwargs.pop('t1', None)
+            kwargs.pop('t2', None)
 
         # Now use the whole dataset
         kwargs['list_of_temperatures'] = self.temp_lst_expanded
