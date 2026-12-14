@@ -1611,6 +1611,9 @@ class Monomer(Sample):
 
     def calculate_confidence_intervals(self, percentage=0.95):
 
+        if self.result is None or self.minimizer is None:
+            raise ValueError("No fit result available. Run a fit before calculating confidence intervals.")
+
         # Find the right amount of param names
         desired_params = ['Tm', 'DH', 'Cp', 'm0']
         
