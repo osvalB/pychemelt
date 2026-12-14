@@ -97,3 +97,30 @@ def test_csv_ratio_and_scattering_share_well_order(tmp_path):
     assert sample.labels == ["A2 0.1 M", "A1 0.1 M"]
     assert sample.conditions == [0.1, 0.1]
     np.testing.assert_array_equal(sample.signal_dic["Scattering"], [[60, 61], [50, 51]])
+
+
+def test_csv_retries_delimiter_and_ignores_non_signal_columns(tmp_path):
+    # The comma in the metadata makes the first (comma-delimited) parse fail.
+    path = tmp_path / "scan.csv"
+    path.write_text(
+        "Temperature;0.1;Derivative;Notes;0.2\n"
+        "30;10;1;first, repeated;20\n"
+        "31;11;2;second;21\n",
+        encoding="utf-8",
+    )
+    sample = Monomer()
+    assert sample.read_file(path)
+    assert sample.conditions == [0.1, 0.2]
+    np.testing.assert_array_equal(sample.signal_dic["Fluorescence"], [[10, 11], [20, 21]])
+
+
+@pytest.mark.parametrize(
+    "labels, message",
+    [
+        ([], "Expected a temperature column and at least one CSV signal"),
+        (["Derivative", "S.D."], "No CSV signal data found"),
+    ],
+)
+def test_csv_requires_a_signal_column(tmp_path, labels, message):
+    with pytest.raises(ValueError, match=message):
+        Monomer().read_file(write_scan(tmp_path, labels))
