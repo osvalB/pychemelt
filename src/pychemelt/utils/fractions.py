@@ -81,6 +81,92 @@ def fu_two_state_trimer(K,C):
     p = K/27/np.square(C)
     return solve_one_root_depressed_cubic(p,-p)
 
+# Previous closed-form solutions, retained for comparison with the scaled solver.
+"""
+def fu_two_state_tetramer(K,C):
+    '''
+    Given the equilibrium constant K, of N4 <-> 4U,
+    and the concentration of tetramer equivalent C, return the fraction of folded protein
+
+    Parameters
+    ----------
+    K : float
+        Equilibrium constant of the reaction N4 <-> 4U
+    C : float
+        Total concentration of the protein in tetramer equivalents
+
+    Returns
+    -------
+    float
+        Fraction of unfolded protein
+    '''
+
+    C_cubed = np.power(C, 3)
+    D = K / 256 / C_cubed
+    E = -D
+
+    b = D  # A = 1, so b = D/A = D
+    c = E  # c = E/A = E
+
+    P = -c
+    b_sq = np.square(b)
+    Q = -b_sq / 8
+
+    Q_sq = np.square(Q)
+    P_cubed = np.power(P, 3)
+    R = -Q / 2 + np.sqrt(Q_sq / 4 + P_cubed / 27)
+
+    U = np.cbrt(R)
+    y = U - P / (3 * U)
+    W = np.sqrt(2 * y)
+
+    two_y = 2 * y
+    x4 = 0.5 * (-W + np.sqrt(-(two_y - 2 * b / W)))
+
+    x4_sel = np.logical_and(np.greater(x4, 0), np.less(x4, 1.01))
+
+    fu = x4_sel * np.nan_to_num(x4, nan=0.0)
+
+    return fu
+
+def fi_three_state_tetramer_monomeric_intermediate(K1,K2,Ct):
+    '''
+    Given the equilibrium constant K1, of N4 <-> 4I, K2, of I <-> U,
+    and the concentration of tetramer equivalent Ct, return the fraction of intermediate
+    '''
+
+    Pt = Ct * 4
+    Pt_cubed = np.power(Pt, 3)
+
+    A = 4 * Pt_cubed / K1
+    D = 1 + K2
+    E = -1
+
+    b = D / A
+    c = E / A
+
+    P = -c
+    b_sq = np.square(b)
+    Q = -b_sq / 8
+
+    Q_sq = np.square(Q)
+    P_cubed = np.power(P, 3)
+    R = -Q / 2 + np.sqrt(Q_sq / 4 + P_cubed / 27)
+
+    U = np.cbrt(R)
+    y = U - P / (3 * U)
+    W = np.sqrt(2 * y)
+
+    two_y = 2 * y
+    x4 = 0.5 * (-W + np.sqrt(-(two_y - 2 * b / W)))
+
+    x4_sel = np.logical_and(np.logical_and(np.greater(x4, 0), np.less(x4, 1.01)), np.less(W, 1e10))
+
+    fi = x4_sel * np.nan_to_num(x4, nan=0.0)
+
+    return fi
+"""
+
 def _tetramer_fraction(K, C, linear):
     """Solve 256 C³ x⁴ / K + linear x = 1 for the nonnegative fraction.
 

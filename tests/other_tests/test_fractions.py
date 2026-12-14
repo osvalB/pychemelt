@@ -181,6 +181,15 @@ class TestTetramerFraction:
         # Should be partially unfolded
         assert 0.0 < fu < 1.0
 
+        # Previous check used the wrong exponent for the native fraction.
+        """
+        # Verify the equilibrium relationship: K = 256*C³*fu⁴/(1-fu)⁴
+        fn = 1 - fu
+        if fn > 0:
+            K_calc = 256 * C**3 * fu**4 / (fn**4)
+            assert K_calc == pytest.approx(K, rel=1e-2)
+        """
+
         # Only one native tetramer appears in the equilibrium denominator.
         np.testing.assert_allclose(256 * C**3 * fu**4 / (1 - fu), K, rtol=1e-12, atol=0)
 
@@ -242,6 +251,12 @@ class TestThreeStateFractions:
     def test_tetramer_monomeric_intermediate(self):
         """Test fi_three_state_tetramer_monomeric_intermediate (N4 <-> 4I <-> 4U)"""
         Ct = 1e-6
+        # Previous check approximated the small positive fraction as zero.
+        """
+        # When K1 is very small,so fi should be small
+        assert fi_three_state_tetramer_monomeric_intermediate(1e-50, 1.0, Ct) == pytest.approx(0.0, abs=1e-9)
+        """
+
         # At tiny positive K1 the intermediate is small but nonzero.
         fi = fi_three_state_tetramer_monomeric_intermediate(1e-50, 1.0, Ct)
         assert fi == pytest.approx(2.5e-9, rel=1e-8, abs=0)
