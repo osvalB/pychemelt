@@ -254,6 +254,23 @@ def test_fit_thermal_unfolding_global_global_global_scaling():
 
     assert pychem_sim.params_df is not None
 
+def test_final_optimizer_after_scale_factor_removal():
+    sample = aux_create_pychem_sim(def_params, CONCS, "Monomer")
+    sample.fit_thermal_unfolding_global()
+    sample.fit_thermal_unfolding_global_global()
+    previous = sample.result
+
+    # The simulated curves have the same scale, so all scales are removed.
+    sample.fit_thermal_unfolding_global_global_global(model_scale_factor=True)
+    assert sample.result is not previous
+    assert sample.minimizer.result is sample.result
+    assert not any(name.startswith("sf_") for name in sample.result.params)
+    assert len(sample.result.params) == len(sample.params_df)
+    predicted = np.concatenate(sample.predicted_lst_multiple[0])
+    observed = np.concatenate(sample.signal_lst_expanded)
+    np.testing.assert_allclose(sample.result.residual, predicted - observed, atol=1e-12)
+
+
 # Testing Monomer model
 
 monomer_sim = aux_create_pychem_sim(def_params, concs, "Monomer")
