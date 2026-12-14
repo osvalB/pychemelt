@@ -1472,3 +1472,15 @@ def test_refit_three_state_model_constant():
     )
 
     assert re_fit == True
+
+
+def test_three_state_refit_respects_explicit_limits_for_crossed_temperatures():
+    lower = [320, 100, 325, 150]
+    upper = [340, 200, 345, 250]
+    # The two fitted temperatures fall in the overlap, in reverse order.
+    params = [335, 199, 330, 249]
+    _, _, new_lower, new_upper = evaluate_need_to_refit_three_state(
+        params, upper, lower, params, check_tm=False, check_dh=False
+    )
+    np.testing.assert_array_equal(new_lower, lower)
+    np.testing.assert_array_equal(new_upper, upper)

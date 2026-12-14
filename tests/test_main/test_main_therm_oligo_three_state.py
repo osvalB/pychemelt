@@ -241,6 +241,49 @@ def test_fit_thermal_unfolding_three_state_global_monomer_monomeric():
 
     np.testing.assert_allclose(monomer_sim.params_df.iloc[:4, 1], expected, rtol=0.2)
 
+
+@pytest.mark.parametrize(
+    "guesses", [{}, {"t1_init": 51}, {"t2_init": 70}, {"t1_init": 55, "t2_init": 70}]
+)
+def test_three_state_user_limits_survive_initialization_and_sharing(guesses, monkeypatch):
+    # The unconstrained first transition is at 55 °C and 200 kcal/mol.
+    tm_limits = [[49, 53], [68, 72]]
+    dh_limits = [[120, 155], [180, 220]]
+    lower = [49, 120, 68, 180]
+    upper = [53, 155, 72, 220]
+    sample = aux_create_pychem_sim(def_params, CONCS[:2], "Monomer", "monomeric")
+
+    # Check the grid fits too, before their results become starting guesses.
+    from pychemelt import thermal_oligomer
+    fit = thermal_oligomer.fit_oligomer_unfolding_three_states_single_slopes
+
+    def check_fit(**kwargs):
+        output = fit(**kwargs)
+        params = output[3].params
+        for i, name in enumerate(("Tm1", "DHm1", "Tm2", "DHm2")):
+            offset = 273.15 if name.startswith("Tm") else 0
+            assert params[name].min == pytest.approx(lower[i] + offset)
+            assert params[name].max == pytest.approx(upper[i] + offset)
+        return output
+
+    monkeypatch.setattr(thermal_oligomer, fit.__name__, check_fit)
+    sample.fit_thermal_unfolding_three_state_global(tm_limits=tm_limits, dh_limits=dh_limits, **guesses)
+    for stage in (None, sample.fit_thermal_unfolding_three_state_global_global,
+                  sample.fit_thermal_unfolding_three_state_global_global_global):
+        if stage is not None:
+            stage()
+        np.testing.assert_allclose(sample.low_bounds[:4], lower)
+        np.testing.assert_allclose(sample.high_bounds[:4], upper)
+        assert np.all(sample.global_fit_params[:4] >= lower)
+        assert np.all(sample.global_fit_params[:4] <= upper)
+
+
+def test_three_state_impossible_temperature_limits():
+    sample = aux_create_pychem_sim(def_params, CONCS[:2], "Monomer", "monomeric")
+    with pytest.raises(ValueError, match="Tm1 < Tm2"):
+        sample.fit_thermal_unfolding_three_state_global(tm_limits=[[68, 72], [49, 53]])
+
+
 def test_fit_thermal_unfolding_three_state_global_global_monomer_monomeric():
     expected = [Tm_VAL_1, DHm_VAL_1, Tm_VAL_2, DHm_VAL_2]
 
