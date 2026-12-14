@@ -81,88 +81,46 @@ def fu_two_state_trimer(K,C):
     p = K/27/np.square(C)
     return solve_one_root_depressed_cubic(p,-p)
 
-def fu_two_state_tetramer(K,C):
-    '''
-    Given the equilibrium constant K, of N4 <-> 4U, 
-    and the concentration of tetramer equivalent C, return the fraction of folded protein
+def _tetramer_fraction(K, C, linear):
+    """Solve 256 C³ x⁴ / K + linear x = 1 for the nonnegative fraction.
 
-    Parameters
-    ----------
-    K : float
-        Equilibrium constant of the reaction N4 <-> 4U
-    C : float
-        Total concentration of the protein in tetramer equivalents
+    Scale by the smaller of the roots for the two terms in isolation.
+    In the scaled equation a y⁴ + b y = 1, both coefficients are in
+    [0, 1] and one is 1. Newton iteration from the upper bound y = 1
+    then converges without subtracting nearly equal radical terms.
+    """
+    quartic_limit = np.power(K, 0.25) / (4 * np.power(C, 0.75))
+    linear_limit = 1.0 / linear
+    scale = np.minimum(quartic_limit, linear_limit)
+    # The K = 0 limit is x = 0 with a = 1.
+    a = np.divide(scale, quartic_limit, out=np.ones_like(scale), where=quartic_limit > 0) ** 4
+    b = scale * linear
+    y = 1.0
+    for _ in range(6):
+        term = a * y * y * y
+        y = (1 + 3 * term * y) / (4 * term + b)
+    return scale * y
 
-    Returns
-    -------
-    float
-        Fraction of unfolded protein
-    '''
 
-    C_cubed = np.power(C, 3)
-    D = K / 256 / C_cubed
-    E = -D
+def fu_two_state_tetramer(K, C):
+    """Unfolded fraction for N4 ⇔ 4U.
 
-    b = D  # A = 1, so b = D/A = D
-    c = E  # c = E/A = E
+    K is the dissociation equilibrium constant and C is total protein
+    concentration in tetramer equivalents. With [U] = 4 C x and
+    [N4] = C (1 - x), mass action gives 256 C³ x⁴ = K (1 - x).
+    """
+    return _tetramer_fraction(K, C, 1.0)
 
-    P = -c
-    b_sq = np.square(b)
-    Q = -b_sq / 8
 
-    Q_sq = np.square(Q)
-    P_cubed = np.power(P, 3)
-    R = -Q / 2 + np.sqrt(Q_sq / 4 + P_cubed / 27)
+def fi_three_state_tetramer_monomeric_intermediate(K1, K2, Ct):
+    """Intermediate fraction for N4 ⇔ 4I ⇔ 4U.
 
-    U = np.cbrt(R)
-    y = U - P / (3 * U)
-    W = np.sqrt(2 * y)
+    K1 and K2 are the equilibrium constants for dissociation and
+    unfolding. At total concentration Ct in tetramer equivalents,
+    the native fraction is 1 - (1 + K2) x for intermediate fraction x.
+    """
+    return _tetramer_fraction(K1, Ct, 1.0 + K2)
 
-    two_y = 2 * y
-    x4 = 0.5 * (-W + np.sqrt(-(two_y - 2 * b / W)))
-
-    x4_sel = np.logical_and(np.greater(x4, 0), np.less(x4, 1.01))
-
-    fu = x4_sel * np.nan_to_num(x4, nan=0.0)
-
-    return fu
-
-def fi_three_state_tetramer_monomeric_intermediate(K1,K2,Ct):
-    '''
-    Given the equilibrium constant K1, of N4 <-> 4I, K2, of I <-> U,
-    and the concentration of tetramer equivalent Ct, return the fraction of intermediate
-    '''
-
-    Pt = Ct * 4
-    Pt_cubed = np.power(Pt, 3)
-
-    A = 4 * Pt_cubed / K1
-    D = 1 + K2
-    E = -1
-
-    b = D / A
-    c = E / A
-
-    P = -c
-    b_sq = np.square(b)
-    Q = -b_sq / 8
-
-    Q_sq = np.square(Q)
-    P_cubed = np.power(P, 3)
-    R = -Q / 2 + np.sqrt(Q_sq / 4 + P_cubed / 27)
-
-    U = np.cbrt(R)
-    y = U - P / (3 * U)
-    W = np.sqrt(2 * y)
-
-    two_y = 2 * y
-    x4 = 0.5 * (-W + np.sqrt(-(two_y - 2 * b / W)))
-
-    x4_sel = np.logical_and(np.logical_and(np.greater(x4, 0), np.less(x4, 1.01)), np.less(W, 1e10))
-
-    fi = x4_sel * np.nan_to_num(x4, nan=0.0)
-
-    return fi
 
 def fi_three_state_dimer_monomeric_intermediate(K1,K2,C):
     '''
