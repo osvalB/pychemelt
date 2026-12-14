@@ -182,8 +182,8 @@ class ThermalOligomer(Sample):
         boolean_lst = transform_to_list(boolean_lst)
 
         if boolean_lst is None:
-            self.signal_lst_multiple = self.signal_lst_pre_multiple
-            self.temp_lst_multiple = self.temp_lst_pre_multiple
+            self.signal_lst_multiple = self.signal_lst_pre_multiple.copy()
+            self.temp_lst_multiple = self.temp_lst_pre_multiple.copy()
             self.oligomer_concentrations = self.oligomer_concentrations_pre
         else:
 
@@ -219,6 +219,10 @@ class ThermalOligomer(Sample):
         for i in range(self.nr_signals):
 
             self.temp_lst_multiple[i] = [self.center_temp_fx(x) for x in self.temp_lst_multiple[i]]
+
+        # Keep the full selected traces for subsequent temperature changes.
+        self._selected_signals = self.signal_lst_multiple
+        self._selected_temperatures = self.temp_lst_multiple
 
         return None
 

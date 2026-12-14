@@ -324,7 +324,10 @@ class Sample:
             min_temp=0,
             max_temp=100):
         """
-        Set the temperature range for the sample
+        Set the temperature range for the sample.
+
+        Each call filters the full set of selected conditions, so a subsequent
+        call can also widen the range or move it to a different interval.
 
         Parameters
         ----------
@@ -338,19 +341,21 @@ class Sample:
         if max_temp < min_temp:
             raise ValueError('max_temp must be larger than min_temp')
 
-        # Limit the signal to the temperature range
-        for i in range(len(self.signal_lst_multiple)):
-            self.signal_lst_multiple[i], self.temp_lst_multiple[i] = subset_signal_by_temperature(
-
-                self.signal_lst_multiple[i],
-                self.temp_lst_multiple[i],
-                self.center_temp_fx(min_temp),
-                self.center_temp_fx(max_temp)
-
-            )
+        # Older saved sessions may only have the currently visible traces.
+        if not hasattr(self, '_selected_signals'):
+            self._selected_signals = self.signal_lst_multiple
+            self._selected_temperatures = self.temp_lst_multiple
 
         self.user_min_temp = self.center_temp_fx(min_temp)
         self.user_max_temp = self.center_temp_fx(max_temp)
+        self.signal_lst_multiple = []
+        self.temp_lst_multiple = []
+        for signals, temps in zip(self._selected_signals, self._selected_temperatures):
+            selected_signals, selected_temps = subset_signal_by_temperature(
+                signals, temps, self.user_min_temp, self.user_max_temp
+            )
+            self.signal_lst_multiple.append(selected_signals)
+            self.temp_lst_multiple.append(selected_temps)
 
         return None
 
