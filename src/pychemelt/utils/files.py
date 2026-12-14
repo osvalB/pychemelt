@@ -423,148 +423,115 @@ def remove_words_in_string(input_string,word_list):
 
     return output_string
 
+# nDSF exports can interleave channels and repeat a temperature column per trace.
+# Require wavelength units. Both 0.350 and 350 nM are concentration labels.
+_CSV_CHANNELS = {
+    "350 nm": r"350\s*(?:nm|NM)",
+    "330 nm": r"330\s*(?:nm|NM)",
+    "Ratio 350 nm / 330 nm": r"(?i:ratio(?:\s*350\s*(?:nm)?\s*/\s*330\s*(?:nm)?)?)",
+    "Scattering": r"(?i:scattering)",
+}
+_CSV_CHANNEL = re.compile(
+    r"(?<![A-Za-z0-9.])(" + "|".join(_CSV_CHANNELS.values()) + r")(?![A-Za-z0-9])(?:\s+(?i:for)\s+)?"
+)
+_CSV_NUMBER = re.compile(
+    r"(?<![A-Za-z0-9.,])[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?(?![\d.,])"
+)
+
+
+def csv_concentrations(labels):
+    """Read complete numeric tokens without concatenating well IDs or deleting replicates."""
+    values = []
+    for label in labels:
+        matches = _CSV_NUMBER.findall(label)
+        if len(matches) > 1:
+            raise ValueError(f"Ambiguous concentration in CSV label {label!r}")
+        # Keep the existing default for samples whose concentrations are supplied later.
+        values.append(parse_number(matches[0]) if matches else 0.0)
+    return values
+
+
+def _csv_channel_and_label(header):
+    """Separate the signal marker from the sample or well label."""
+    matches = list(_CSV_CHANNEL.finditer(header))
+    if not matches:
+        return None, header
+    if len(matches) != 1:
+        raise ValueError(f"Ambiguous CSV signal channel in {header!r}")
+    match = matches[0]
+    channel = next(
+        name for name, pattern in _CSV_CHANNELS.items()
+        if re.fullmatch(pattern, match.group(1))
+    )
+    label = (header[:match.start()] + " " + header[match.end():]).strip(" _")
+    return channel, " ".join(label.split())
+
+
 def load_csv_file(file):
+    """Load CSV traces in condition order, matching channels by label and occurrence.
 
+    Each trace uses the most recent temperature column. Repeated labels within
+    one channel represent replicates in file order. Every named channel must
+    provide the same set of conditions and replicate counts.
     """
-    Load a CSV file containing temperature and signal columns and return structured data.
-
-    Parameters
-    ----------
-    file : str
-        Path to the csv file
-
-    Returns
-    -------
-    signal_data_dic : dict
-        Dictionary mapping signal names to lists of 1D numpy arrays (one array per condition)
-    temp_data_dic : dict
-        Dictionary mapping signal names to lists of temperature arrays corresponding to the signals
-    conditions : list
-        List of condition names
-    signals : numpy.ndarray
-        Array of signal name strings
-    """
-
-    signal_data_dic = {}
-    temp_data_dic   = {}
-
-    signals = []
-
     encoding = detect_encoding(file)
-
-    # Try common delimiters
-    for delimiter in [',', ';', '\t']:
-
+    for delimiter in (",", ";", "\t"):
         try:
-
-            dat = pd.read_csv(file, delimiter=delimiter, encoding=encoding)
-
-            # Convert non-numeric columns to NaN
-            dat = dat.apply(pd.to_numeric, errors='coerce')
-
-            # Produce error if we don't have 2 or more columns
-            if len(dat.columns) < 2:
-                raise ValueError('File does not have enough columns')
-
-            # Set the conditions names and start index for the signal data
-            if 'time' in dat.columns[0].lower():
-                conditions = [str(c) for c in dat.columns[2:]]
-                idx_start = 1
-            else:
-                conditions = [str(c) for c in dat.columns[1:]]
-                idx_start = 0
-
-            signal_data = np.array(dat.iloc[:, (idx_start + 1):]).astype('float')
-            temperature_data = np.array(dat.iloc[:, idx_start]).astype('float')
-
+            # Read the header as data. Pandas otherwise renames duplicate labels
+            # such as the second '0.1' to '0.1.1' before we can identify it.
+            table = pd.read_csv(
+                file, sep=delimiter, encoding=encoding, header=None,
+                dtype=str, keep_default_na=False,
+            )
+        except pd.errors.ParserError:
+            continue
+        if table.shape[1] >= 2:
             break
-
-        except:
-
-            pass
-
-    idx_to_remove = find_indexes_of_non_signal_conditions(signal_data, conditions)
-
-    # Remove the elements from the conditions array
-    conditions = [cond for i, cond in enumerate(conditions) if i not in idx_to_remove]
-
-    # Remove the columns from the signal data
-    signal_data = np.delete(signal_data, idx_to_remove, axis=1)
-
-    # Divide the conditions into groups, according to the presence of the words '350', '330', 'ratio', 'scattering'
-    conditions_350nm = [cond for cond in conditions if '350' in cond.lower() and 'ratio' not in cond.lower()]
-    conditions_330nm = [cond for cond in conditions if '330' in cond.lower() and 'ratio' not in cond.lower()]
-    conditions_ratio = [cond for cond in conditions if 'ratio' in cond.lower()]
-    conditions_scatt = [cond for cond in conditions if 'scattering' in cond.lower()]
-
-    # Check that the number of conditions is the same for all groups
-    conditions_lst = [conditions_350nm, conditions_330nm, conditions_ratio, conditions_scatt]
-    sel_cond_lst   = [cond for cond in conditions_lst if len(cond) > 0]
-    n_conditions   = [len(cond) for cond in conditions_lst if len(cond) > 0]
-
-    possible_rep_conditions = len(np.unique(n_conditions)) == 1
-
-    # case where the CSV corresponds to a nDSF csv
-    if possible_rep_conditions:
-
-        # For each group, store the signal data and the temperature data
-        if len(conditions_350nm) > 0:
-            signal_350 = signal_data[:, [i for i, cond in enumerate(conditions) if cond in conditions_350nm]]
-            signal_data_as_list = signal_350.transpose().tolist()
-            signal_data_dic["350 nm"] = signal_data_as_list
-            temp_data_dic["350 nm"] = expand_temperature_list([temperature_data],signal_data_as_list)
-            signals.append("350 nm")
-
-        if len(conditions_330nm) > 0:
-            signal_330 = signal_data[:, [i for i, cond in enumerate(conditions) if cond in conditions_330nm]]
-            signal_data_as_list = signal_330.transpose().tolist()
-            signal_data_dic["330 nm"] = signal_data_as_list
-            temp_data_dic["330 nm"] = expand_temperature_list([temperature_data],signal_data_as_list)
-            signals.append("330 nm")
-
-        if len(conditions_ratio) > 0:
-            signal_ratio = signal_data[:, [i for i, cond in enumerate(conditions) if cond in conditions_ratio]]
-            signal_data_as_list = signal_ratio.transpose().tolist()
-            signal_data_dic["Ratio 350 nm / 330 nm"] = signal_data_as_list
-            temp_data_dic["Ratio 350 nm / 330 nm"] = expand_temperature_list([temperature_data],signal_data_as_list)
-            signals.append("Ratio 350 nm / 330 nm")
-
-        if len(conditions_scatt) > 0:
-            signal_scatt = signal_data[:, [i for i, cond in enumerate(conditions) if cond in conditions_scatt]]
-            signal_data_as_list = signal_scatt.transpose().tolist()
-            signal_data_dic["Scattering"] = signal_data_as_list
-            temp_data_dic["Scattering"] = expand_temperature_list([temperature_data],signal_data_as_list)
-            signals.append("Scattering")
-
-        cond_temp = sel_cond_lst[0]
-
-        if len(cond_temp) > 1:
-
-            repeated_words = find_repeated_words(cond_temp)
-            cond_temp = [remove_words_in_string(cond, repeated_words) for cond in cond_temp]
-            conditions = cond_temp
-
-        else:
-
-            conditions = cond_temp
-
     else:
+        raise ValueError("Expected a temperature column and at least one CSV signal")
 
-        # If we only have one condition, use the condition as signal name
-        if len(conditions) == 1:
-            signal_name = conditions[0]
-        # Default signal name
-        else:
-            signal_name = "Fluorescence"
+    headers = table.iloc[0].tolist()
+    data = table.iloc[1:].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+    temp_idx = 1 if headers[0].strip().lower().startswith("time") else 0
+    excluded = set(find_indexes_of_non_signal_conditions(data, headers))
+    groups = {}
+    occurrences = Counter()
+    for i in range(temp_idx + 1, len(headers)):
+        if re.match(r"^\s*temp(?:erature)?\b", headers[i], re.IGNORECASE):
+            temp_idx = i
+            continue
+        if i in excluded:
+            continue
+        channel, label = _csv_channel_and_label(headers[i])
+        key = (label, occurrences[channel, label])
+        occurrences[channel, label] += 1
+        groups.setdefault(channel, {})[key] = (i, temp_idx)
 
-        signal_data_as_list = signal_data.transpose().tolist()
-        signal_data_dic[signal_name] = signal_data_as_list
-        temp_data_dic[signal_name] = expand_temperature_list([temperature_data],signal_data_as_list)
-        signals.append(signal_name)
+    if not groups:
+        raise ValueError("No CSV signal data found")
+    if None in groups:
+        if len(groups) != 1:
+            raise ValueError("Cannot mix named channels and unmarked CSV signal columns")
+        traces = groups.pop(None)
+        name = next(iter(traces))[0] if len(traces) == 1 else "Fluorescence"
+        groups[name] = traces
+        signals = [name]
+    else:
+        signals = [name for name in _CSV_CHANNELS if name in groups]
 
-    signals = np.array(signals)
+    reference = groups[signals[0]]
+    conditions = [label for label, _ in reference]
+    signal_data_dic = {}
+    temp_data_dic = {}
+    for name in signals:
+        traces = groups[name]
+        if traces.keys() != reference.keys():
+            raise ValueError(f"CSV conditions or replicate counts differ for {signals[0]} and {name}")
+        signal_data_dic[name] = [data[:, traces[key][0]].tolist() for key in reference]
+        temp_data_dic[name] = [data[:, traces[key][1]] for key in reference]
 
-    return signal_data_dic, temp_data_dic, conditions, signals
+    return signal_data_dic, temp_data_dic, conditions, np.array(signals)
+
 
 def get_start_line_quantstudio_txt(file_name):
 
